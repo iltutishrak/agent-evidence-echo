@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidence Echo — Inspect a research agent’s sources</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:25px 5vw 60px;max-width:1150px;background:#f7f6f0;color:#162f34;font:16px/1.45 system-ui,sans-serif}
+header,nav,footer,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header{padding:5px 0 16px;border-bottom:2px solid}small,header,footer{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase}
+h1{font:normal clamp(31px,4.5vw,54px)/1.05 Georgia,serif;letter-spacing:-.035em;margin:26px 0 12px}
+p{margin:8px 0 15px}nav{margin:20px 0 16px}
+label{font-weight:600}button,select{font:inherit;color:inherit;border-radius:6px;background:#fff;border:1px solid #aab6b5;padding:9px;cursor:pointer}
+button:hover{border-color:#006855;background:#e4f0ec}select{margin-left:4px}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+article{background:white;border:1px solid #d8dfdb;border-radius:10px;padding:16px 20px}
+article:last-child{background:#153d3c;color:#fff;border-color:#153d3c}
+strong{display:block;font:normal 29px/1.4 Georgia,serif}b{padding:5px 9px;border-radius:5px;font-size:13px;letter-spacing:.04em;color:#185646;background:#d4f0e4}
+.hold{color:#85431a;background:#ffe7cb}#why{margin:14px 0 23px;border-left:3px solid #da874b;padding:5px 14px}
+.path{padding:12px 0;border-top:1px solid #cbd3cf;font-weight:550}
+.note{color:#536a6a;display:block;font-weight:400;font-size:14px;margin-top:4px}
+footer{border-top:2px solid;padding-top:14px;margin-top:22px}
+@media(max-width:650px){#cards{grid-template-columns:1fr}article{padding:12px}select{max-width:100%;margin:4px 0}nav{align-items:stretch}button{flex:1}strong{font-size:24px}}
+</style>
+<header><span>◆ Evidence Echo</span><span>Research review / Fictional data</span></header>
+<main>
+<h1>Three articles. How many pilots?</h1>
+<p>An assistant wants to write <em>“Picking error rates fell by at least 20% at two or more warehouses.”</em> Would you let it?</p>
+<nav>
+<label>Case <select id="pick"></select></label>
+<button id="extra">Add Pine’s pilot</button>
+<button id="alias">Try the hidden alias</button>
+</nav>
+<section aria-live="polite">
+<div id="cards"></div>
+<div id="why"></div>
+<small>Follow each source back to its measurement</small>
+<div id="paths"></div>
+</section>
+<p class="note">Each fraction shows errors / picks. CITE means the evidence supports the sentence. HOLD means the assistant should leave it out. A disputed site is excluded.</p>
+</main>
+<footer><span>18 labeled cases · no model calls</span><span id="stats"></span></footer>
+<script src="evidence.js"></script>
+<script src="audit.js"></script>
+<script>
+const el = id => document.getElementById(id);
+const names = ['One pilot','Three links, one pilot','Two pilots','One review, two sites','Overlapping sources','Two citation paths','Fewer picks','Near the cutoff','Two shifts','Conflicting reports','Two other sites','Zero starting rate','Circular citations','Missing report','Duplicate link','Partial records','Hidden alias','Unequal volumes'];
+cases.forEach((c,i)=>el('pick').add(new Option(String(i+1).padStart(2,'0')+' · '+names[i],c.id)));
+const stats = evaluate(reports,cases);
+el('stats').textContent = 'Correct decisions  /  links '+stats.baseline.correct+' of 18  ·  sites '+stats.proposed.correct+' of 18';
+function put(parent,tag,text,cls=''){
+  const n = document.createElement(tag); n.textContent=text; n.className=cls; parent.append(n); return n;
+}
+function card(title,count,unit,verdict,detail){
+  const box=put(el('cards'),'article','');
+  const row=put(box,'div','','row');
+  put(row,'small',title);
+  put(row,'b',verdict?'CITE':'HOLD',verdict?'':'hold');
+  put(box,'strong',count+' '+unit+(count===1?'':'s'));
+  put(box,'div',detail);
+}
+let added=false, mapped=false;
+function draw(){
+  const c=cases.find(c=>c.id===el('pick').value);
+  const db=mapped?{...reports,alias:{...reports.alias,site:'Elm'}}:reports;
+  const r=audit(db,added?[...c.links,'pine']:c.links);
+  el('extra').textContent=added?'Remove Pine’s pilot':c.id==='echo'?'Add Pine’s pilot':'Try the three links';
+  el('alias').textContent=c.id!=='rename'?'Try the hidden alias':mapped?'Remove mapping':'Map E-01 to Elm';
+  el('cards').replaceChildren();
+  card('Count links',r.articles.length,'supporting link',r.baseline,'Each cited article gets one vote.');
+  card('Count sites',r.sites.length,'qualifying site',r.proposed,(r.sites.join(' · ')||'No qualifying measurements')+(r.conflicts.length?'  /  Disputed: '+r.conflicts.join(', '):''));
+  const expected=added||c.expected;
+  el('why').textContent='Reviewer: '+(expected?'CITE':'HOLD')+' — '+(added?'Pine adds a second warehouse. Its error rate fell from 4% to 3.2%.':mapped?'With the site register, both reports point to Elm.':c.why);
+  el('paths').replaceChildren();
+  for(const p of r.pages) for(const x of p.paths){
+    const line=put(el('paths'),'div',x.path.map(k=>db[k]?.title||k).join('  →  '),'path');
+    const leaf=db[x.path.at(-1)];
+    put(line,'span',x.error||x.site+'   ·   '+leaf.before.join('/')+' → '+leaf.after.join('/')+'   ·   '+x.pct.toFixed(1)+'% reduction   ·   '+(x.passes?'meets cutoff':'below cutoff'),'note');
+  }
+}
+function choose(id){el('pick').value=id;added=mapped=false;draw()}
+el('pick').onchange=()=>choose(el('pick').value);
+el('extra').onclick=()=>{if(el('pick').value!=='echo')return choose('echo');added=!added;draw()};
+el('alias').onclick=()=>{if(el('pick').value!=='rename')return choose('rename');mapped=!mapped;draw()};
+choose('echo');
+</script>
+</html>
